@@ -21,6 +21,7 @@
     dest: "{{ helm_chart_remote_temp + '/' + helm_value_file_template | basename }}"
   when:
     - helm_value_file_template is defined
+    - helm_value_file_template is not none
     - helm_value_file_template | length > 0
 
 - name: Calculate hash of configuration

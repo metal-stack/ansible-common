@@ -3,29 +3,16 @@ from __future__ import (absolute_import, division, print_function)
 __metaclass__ = type
 
 import subprocess
-import sys
 import ipaddress
 
 from ansible.errors import AnsibleFilterError
 from ansible.module_utils.common.process import get_bin_path
-from ansible.module_utils.common.text.converters import to_text
 
 try:
     HAS_HUMANFRIENDLY = True
     import humanfriendly
 except ImportError:
     HAS_HUMANFRIENDLY = False
-
-PY2 = sys.version_info[0] == 2
-
-
-def _decode(value):
-    return value if PY2 else value.decode()
-
-
-def _encode(value):
-    return value if PY2 else value.encode()
-
 
 def parse_size(user_input, binary=False):
     '''https://github.com/xolox/python-humanfriendly'''
@@ -37,20 +24,18 @@ def parse_size(user_input, binary=False):
 def transpile_ignition_config(ignition_config):
     '''https://github.com/coreos/container-linux-config-transpiler'''
     try:
-        bin_path = get_bin_path("ct", required=True, opt_dirs=None)
+        bin_path = get_bin_path("ct", opt_dirs=None)
     except ValueError as e:
-        raise AnsibleFilterError("ct needs to be installed: %s" % e.message)
+        raise AnsibleFilterError("ct needs to be installed: %s" % e) from e
 
-    process = subprocess.Popen(
-        ["ct"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.PIPE)
-    out, err = process.communicate(input=_encode(ignition_config))
-    return_code = process.returncode
+    result = subprocess.run(
+        [bin_path], input=ignition_config, capture_output=True, text=True)
 
-    if return_code != 0:
+    if result.returncode != 0:
         raise AnsibleFilterError(
-            "transpilation failed with return code %d: %s (%s)" % (return_code, out, err))
+            "transpilation failed with return code %d: %s (%s)" % (result.returncode, result.stdout, result.stderr))
 
-    return _decode(out.strip())
+    return result.stdout.strip()
 
 
 def _extract_asn(tags):
@@ -80,14 +65,11 @@ def _extract_peer_address(host, k8s_nodes):
     for node in k8s_nodes:
         if node['metadata']['name'] == host:
             cidr = node['spec']['podCIDR']
-            if PY2:
-                cidr = unicode(cidr)
-
             net = ipaddress.ip_network(cidr)
             gen = net.hosts()
             return str(next(gen))
     raise AnsibleFilterError(
-        "could not find host in k8s nodes and determine peer address: %s", host)
+        "could not find host in k8s nodes and determine peer address: %s" % host)
 
 
 def metal_lb_conf(hostnames, hostvars, cidrs, k8s_nodes):
@@ -95,18 +77,18 @@ def metal_lb_conf(hostnames, hostvars, cidrs, k8s_nodes):
     for host in hostnames:
         host_vars = hostvars[host]
         if not host_vars:
-            raise AnsibleFilterError("host has no hostvars: %s", host)
+            raise AnsibleFilterError("host has no hostvars: %s" % host)
 
         if 'metal_tags' not in host_vars:
-            raise AnsibleFilterError("host has no metal_tags: %s", host)
+            raise AnsibleFilterError("host has no metal_tags: %s" % host)
 
         if 'metal_hostname' not in host_vars:
-            raise AnsibleFilterError("host has no metal_hostname: %s", host)
+            raise AnsibleFilterError("host has no metal_hostname: %s" % host)
 
         asn = _extract_asn(host_vars['metal_tags'])
         if not asn:
             raise AnsibleFilterError(
-                "host has no asn specified in its metal_tags: %s", host)
+                "host has no asn specified in its metal_tags: %s" % host)
 
         p = dict()
         p['peer-address'] = _extract_peer_address(

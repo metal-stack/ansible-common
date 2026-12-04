@@ -497,7 +497,7 @@ class OciLoader():
                 "cosign", opt_dirs=None)
         except ValueError as e:
             raise FileNotFoundError("cosign needs to be installed: %s" %
-                                    to_native(e.message)) from e
+                                    to_native(e)) from e
 
         env = os.environ.copy()
 

@@ -3,11 +3,36 @@
   ansible.builtin.command: docker version --format '{{ "{{.Server.Os}}/{{.Server.Arch}}" }}'
   register: push_oci_image_target_platform
   changed_when: false
-  when: push_oci_image_platform | length == 0
+  when:
+    - not push_oci_image_skip_pull
+    - push_oci_image_platform | length == 0
+
+- name: Pull image on the controller
+  community.docker.docker_image_pull:
+    name: "{{ push_oci_image_name }}"
+    tag: "{{ push_oci_image_tag }}"
+    platform: "{{ push_oci_image_platform if push_oci_image_platform | length > 0 else push_oci_image_target_platform.stdout }}"
+  delegate_to: localhost
+  become: false
+  when: not push_oci_image_skip_pull
+
+- name: Inspect image on the controller
+  community.docker.docker_image_info:
+    name: "{{ push_oci_image_name }}:{{ push_oci_image_tag }}"
+  register: push_oci_image_controller_info
+  delegate_to: localhost
+  become: false
+
+- name: Inspect image on target
+  community.docker.docker_image_info:
+    name: "{{ push_oci_image_name }}:{{ push_oci_image_tag }}"
+  register: push_oci_image_target_info
 
 - name: Push image to target
-  vars:
-    push_oci_image_effective_platform: "{{ push_oci_image_platform if push_oci_image_platform | length > 0 else push_oci_image_target_platform.stdout }}"
+  when: >-
+    push_oci_image_target_info.images | length == 0 or
+    push_oci_image_controller_info.images | length == 0 or
+    push_oci_image_target_info.images[0].Id != push_oci_image_controller_info.images[0].Id
   block:
     - name: Create temporary tarball on the controller
       ansible.builtin.tempfile:
@@ -20,15 +45,6 @@
       ansible.builtin.tempfile:
         suffix: .tar
       register: push_oci_image_target_tarball
-
-    - name: Pull image on the controller
-      community.docker.docker_image_pull:
-        name: "{{ push_oci_image_name }}"
-        tag: "{{ push_oci_image_tag }}"
-        platform: "{{ push_oci_image_effective_platform }}"
-      delegate_to: localhost
-      become: false
-      when: not push_oci_image_skip_pull
 
     - name: Export image on the controller
       community.docker.docker_image_export:

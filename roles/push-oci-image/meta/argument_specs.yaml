@@ -4,6 +4,7 @@ argument_specs:
     short_description: Pulls an image on the ansible controller, then pushes it to the ansible host.
     description:
       - Pulls an image on the ansible controller, then pushes it to the ansible host.
+      - Skips exporting, copying, and loading when the target already has the same image ID.
       - Useful for SONiC switches with active Management VRF, that may not always have a EVPN Underlay.
     options:
       push_oci_image_name:

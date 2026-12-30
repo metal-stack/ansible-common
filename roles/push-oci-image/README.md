@@ -1,6 +1,6 @@
 # push-oci-image
 
-Pulls an image on the ansible controller, then pushes it to the ansible host.
+Pulls an image on the ansible controller, then pushes it to the ansible host if the target does not already have the same image (compared by image ID).
 
 Useful for SONiC switches with active Management VRF, that may not always have a EVPN Underlay.
 
